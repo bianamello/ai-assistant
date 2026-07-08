@@ -2,8 +2,8 @@
 
 import json
 
-from app.assistant import Assistant
-from app.llm_client import LLMUnavailableError
+from app.assistant.core import Assistant
+from app.llm.client import LLMUnavailableError
 
 
 class FakeLLMClient:
@@ -31,6 +31,16 @@ class FakeLLMClient:
 
     def generate_json(self, system_prompt: str, user_prompt: str) -> dict:
         self.json_prompts.append(user_prompt)
+        if "Tools disponíveis:" in user_prompt:
+            if "Abra um ticket" in user_prompt:
+                return {
+                    "tool_name": "abrir_solicitacao_suporte_mock",
+                    "reason": "O usuário pediu abertura de ticket.",
+                }
+            return {
+                "tool_name": "buscar_documentacao",
+                "reason": "O usuário fez uma pergunta documental.",
+            }
         return {
             "subject": "Falha na etapa de testes do pipeline",
             "description": "Pipeline falhando durante testes automatizados.",
@@ -84,6 +94,8 @@ def test_assistant_rota_documentacao_usa_rag() -> None:
     assert result.tool_used == "buscar_documentacao"
     assert result.source == "guia.md"
     assert result.source_documents == ["guia.md"]
+    assert result.routing_used_llm is True
+    assert result.routing_fallback is False
     assert "pytest" in result.answer.lower()
 
 
@@ -106,6 +118,8 @@ def test_assistant_cria_ticket_com_fallback_sem_llm(tmp_path) -> None:
     assert result.tool_used == "abrir_solicitacao_suporte_mock"
     assert result.source == "abrir_solicitacao_suporte_mock"
     assert result.ticket_id == "TCK-0001"
+    assert result.routing_used_llm is False
+    assert result.routing_fallback is True
     assert payload[0]["requester"] == "fabiana"
 
 

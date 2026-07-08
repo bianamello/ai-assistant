@@ -1,18 +1,3 @@
 [
-  {
-    "id": "TCK-0001",
-    "requester": "Fabiana",
-    "subject": "Falha no Pipeline na Etapa de Testes",
-    "description": "A solicitante Fabiana reportou que o pipeline falhou durante a etapa de testes. É necessário investigar a causa da falha para resolução.",
-    "status": "aberto",
-    "created_at": "2026-07-02T02:13:42Z"
-  },
-  {
-    "id": "TCK-0002",
-    "requester": "usuario_cli",
-    "subject": "Falha no Pipeline na Etapa de Testes",
-    "description": "O usuário 'usuario_cli' relatou que o pipeline de CI/CD falhou na etapa de testes. É necessário investigar a causa da falha para garantir que as etapas anteriores estejam funcionando corretamente e que o pipeline possa prosseguir para o deploy.",
-    "status": "aberto",
-    "created_at": "2026-07-02T02:18:01Z"
-  }
+  {}
 ]

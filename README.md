@@ -19,17 +19,28 @@ Fonte: <documento ou tool>
 ## Arquitetura
 
 - `app/main.py`: CLI do assistente.
-- `app/assistant.py`: roteamento entre tools, memória de conversa e formatação da resposta.
-- `app/llm_client.py`: cliente OpenAI-compatible para respostas de texto, JSON estruturado e embeddings.
-- `app/vector_store.py`: integração com ChromaDB persistente.
-- `app/ingest.py`: ingestão de documentos Markdown para o banco vetorial.
-- `app/memory.py`: histórico em memória por `conversation_id`.
-- `app/prompts.py`: prompts usados pela LLM.
-- `app/tools/buscar_documentacao.py`: tool de RAG para documentação.
+- `app/assistant/`: core do assistente, roteamento de tools e resultado final.
+- `app/llm/`: cliente OpenAI-compatible para respostas de texto, JSON estruturado e embeddings.
+- `app/memory/`: histórico em memória por `conversation_id`.
+- `app/rag/`: ingestão, vector store, recuperação semântica e montagem de contexto.
+- `app/prompts/`: prompts separados por domínio.
+- `app/tools/registry.py`: catálogo das tools disponíveis e seus metadados de fallback.
+- `app/tools/buscar_documentacao.py`: tool de documentação que delega o pipeline para `app/rag/`.
 - `app/tools/abrir_solicitacao_suporte_mock.py`: tool de criação de ticket mock.
 - `docs/`: documentos internos em Markdown.
 - `data/mock_tickets.json`: armazenamento local dos tickets mock.
 - `tests/`: testes unitários.
+
+Essa separação deixa cada conceito isolado:
+
+- **Assistente orquestrador**: decide a rota e compõe a resposta final.
+- **Tool Registry**: cataloga tools disponíveis, descrições e keywords de fallback.
+- **Tool Router**: pede à LLM para escolher a tool e valida a decisão.
+- **Tools**: executam ações específicas depois da escolha do roteador.
+- **LLM client**: concentra a comunicação com a API compatível com OpenAI.
+- **RAG/embeddings**: ingere documentos, gera embeddings, busca chunks e monta contexto.
+- **Memória**: mantém histórico curto da conversa dentro do processo.
+- **Prompts**: guardam instruções por tipo de tarefa.
 
 ## Estrutura Do Projeto
 
@@ -37,16 +48,15 @@ Fonte: <documento ou tool>
 ai-assistant/
 ├── app/
 │   ├── main.py
-│   ├── assistant.py
-│   ├── ingest.py
-│   ├── llm_client.py
-│   ├── memory.py
-│   ├── prompts.py
-│   ├── vector_store.py
+│   ├── assistant/
+│   ├── llm/
+│   ├── memory/
+│   ├── prompts/
+│   ├── rag/
 │   ├── tools/
 │   └── utils/
-├── docs/
 ├── data/
+├── docs/
 ├── tests/
 ├── requirements.txt
 ├── .env.example
@@ -72,9 +82,24 @@ Os testes unitários usam doubles/mocks e não chamam a API real da OpenAI.
 3. O cliente OpenAI gera embeddings para cada chunk.
 4. Os chunks e embeddings são persistidos no ChromaDB local.
 5. A CLI recebe uma pergunta ou solicitação do usuário.
-6. Pedidos explícitos de chamado acionam `abrir_solicitacao_suporte_mock`.
-7. As demais perguntas acionam `buscar_documentacao`.
-8. A tool de documentação recupera contexto semanticamente relevante e envia esse contexto para a LLM gerar a resposta.
+6. O `ToolRouter` recebe a pergunta, histórico e tools registradas.
+7. A LLM escolhe uma tool retornando JSON com `tool_name` e `reason`.
+8. O assistente valida se a tool existe no registry.
+9. Se a LLM falhar ou escolher uma tool inválida, o fallback usa keywords registradas por tool.
+10. Se nenhuma keyword bater, o fallback usa a tool padrão `buscar_documentacao`.
+11. A tool escolhida executa sua lógica e o assistente formata a resposta final.
+
+## Adicionando Novas Tools
+
+Para adicionar uma nova tool:
+
+1. Crie a função da tool em `app/tools/`.
+2. Crie um executor que receba `ToolContext` e retorne `AssistantResult`.
+3. Registre uma `ToolDefinition` em `app/tools/registry.py`.
+4. Escreva uma `description` clara para a LLM escolher a tool corretamente.
+5. Adicione `fallback_keywords` se a tool tiver frases determinísticas de acionamento.
+
+O `Assistant` sempre consulta o registry e deixa o `ToolRouter` escolher.
 
 ## 1- Instalação
 
@@ -108,6 +133,8 @@ OPENAI_API_KEY=sua_chave
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_TEMPERATURE=0.2
+OPENAI_TIMEOUT=30
 DEFAULT_REQUESTER=usuario_cli
 CHROMA_PERSIST_DIR=.chroma
 CHROMA_COLLECTION=internal_docs
@@ -118,7 +145,7 @@ CHROMA_COLLECTION=internal_docs
 Execute a ingestão antes de usar perguntas baseadas em documentação:
 
 ```bash
-python -m app.ingest --reset
+python -m app.rag.ingestion --reset
 ```
 
 O comando lê os arquivos em `docs/`, gera chunks, calcula embeddings e grava tudo no ChromaDB local. Use `--reset` para recriar a collection antes de indexar novamente.
@@ -126,7 +153,7 @@ O comando lê os arquivos em `docs/`, gera chunks, calcula embeddings e grava tu
 Sempre que um documento em `docs/` for alterado, execute a ingestão novamente:
 
 ```bash
-python -m app.ingest --reset
+python -m app.rag.ingestion --reset
 ```
 
 Se a OpenAI API retornar `quota insuficiente`, a ingestão não conseguirá gerar embeddings. Nesse caso, verifique billing, créditos e limites do projeto na plataforma da OpenAI antes de rodar o comando novamente.

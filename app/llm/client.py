@@ -3,12 +3,20 @@
 import json
 import os
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - depende do ambiente local.
+    def load_dotenv(*args, **kwargs) -> None:
+        return None
 
 try:
     from openai import OpenAI
 except ImportError:  # pragma: no cover - depende do ambiente local.
     OpenAI = None
+
+from app.utils.files import resolve_project_path
 
 
 class LLMError(Exception):
@@ -26,27 +34,49 @@ class LLMResponseFormatError(LLMError):
 class OpenAICompatibleLLMClient:
     """Implementa um cliente simples para APIs compatíveis com OpenAI."""
 
-    def __init__(
-        self,
-        api_key: Optional[str] = None,
-        model: str = "gpt-4o-mini",
-        embedding_model: str = "text-embedding-3-small",
-        base_url: str = "https://api.openai.com/v1",
-        temperature: float = 0.2,
-        timeout: float = 30.0,
-    ) -> None:
-        self.api_key = (api_key or "").strip()
-        self.model = model
-        self.embedding_model = embedding_model
-        self.base_url = base_url
-        self.temperature = temperature
-        self.timeout = timeout
+    def __init__(self) -> None:
+        load_dotenv(resolve_project_path(".env"))
+
+        self.api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        self.model = os.getenv("OPENAI_MODEL", "").strip()
+        self.embedding_model = os.getenv("OPENAI_EMBEDDING_MODEL", "").strip()
+        self.base_url = os.getenv("OPENAI_BASE_URL", "").strip()
+        temperature_value = os.getenv("OPENAI_TEMPERATURE", "").strip()
+        timeout_value = os.getenv("OPENAI_TIMEOUT", "").strip()
+        self.temperature = 0.0
+        self.timeout = 0.0
         self._client = None
         self._unavailability_reason = ""
         self._last_error_message = ""
 
-        if not self.api_key:
-            self._unavailability_reason = "OPENAI_API_KEY não configurada."
+        missing_envs = [
+            env_name
+            for env_name, value in (
+                ("OPENAI_API_KEY", self.api_key),
+                ("OPENAI_MODEL", self.model),
+                ("OPENAI_EMBEDDING_MODEL", self.embedding_model),
+                ("OPENAI_BASE_URL", self.base_url),
+                ("OPENAI_TEMPERATURE", temperature_value),
+                ("OPENAI_TIMEOUT", timeout_value),
+            )
+            if not value
+        ]
+        if missing_envs:
+            self._unavailability_reason = (
+                "Configuração ausente no .env: {envs}.".format(
+                    envs=", ".join(missing_envs)
+                )
+            )
+            return
+
+        try:
+            self.temperature = float(temperature_value)
+            self.timeout = float(timeout_value)
+        except ValueError:
+            self._unavailability_reason = (
+                "Configuração inválida no .env: OPENAI_TEMPERATURE e "
+                "OPENAI_TIMEOUT devem ser valores numéricos."
+            )
             return
 
         if OpenAI is None:
@@ -62,12 +92,7 @@ class OpenAICompatibleLLMClient:
     @classmethod
     def from_env(cls) -> "OpenAICompatibleLLMClient":
         """Cria o cliente lendo as variáveis de ambiente do projeto."""
-        return cls(
-            api_key=os.getenv("OPENAI_API_KEY"),
-            model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-            embedding_model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
-            base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-        )
+        return cls()
 
     @property
     def is_available(self) -> bool:

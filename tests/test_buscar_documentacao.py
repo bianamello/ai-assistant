@@ -1,6 +1,7 @@
 """Testes para a tool de busca semântica de documentação."""
 
-from app.tools.buscar_documentacao import buscar_documentacao
+from app.rag.retrieval import DocumentationSearchResult, retrieve_documentation
+import app.tools.buscar_documentacao as tool_module
 
 
 class FakeLLMClient:
@@ -32,7 +33,7 @@ class FakeVectorStore:
 
 def test_busca_documentacao_recupera_contexto_e_chama_llm() -> None:
     llm_client = FakeLLMClient()
-    result = buscar_documentacao(
+    result = tool_module.buscar_documentacao(
         question="Como melhorar testes unitários?",
         llm_client=llm_client,
         vector_store=FakeVectorStore(),
@@ -45,8 +46,8 @@ def test_busca_documentacao_recupera_contexto_e_chama_llm() -> None:
     assert "Conteúdo interno sobre testes unitários" in llm_client.received_prompt
 
 
-def test_busca_documentacao_responde_sem_contexto_quando_vector_store_vazio() -> None:
-    result = buscar_documentacao(
+def test_rag_retrieval_responde_sem_contexto_quando_vector_store_vazio() -> None:
+    result = retrieve_documentation(
         question="Como configurar observabilidade?",
         llm_client=FakeLLMClient(),
         vector_store=FakeVectorStore(results=[]),
@@ -56,3 +57,45 @@ def test_busca_documentacao_responde_sem_contexto_quando_vector_store_vazio() ->
     assert result.used_llm is False
     assert result.source_documents == []
     assert "Não encontrei documentação interna suficiente" in result.answer
+
+
+def test_busca_documentacao_delega_para_pipeline_rag(monkeypatch) -> None:
+    expected = DocumentationSearchResult(
+        found=True,
+        answer="Resposta delegada.",
+        source_documents=["guia.md"],
+    )
+    received = {}
+
+    def fake_retrieve_documentation(
+        question,
+        llm_client,
+        vector_store,
+        conversation_history="",
+        top_k=4,
+    ):
+        received["question"] = question
+        received["conversation_history"] = conversation_history
+        received["top_k"] = top_k
+        return expected
+
+    monkeypatch.setattr(
+        tool_module,
+        "retrieve_documentation",
+        fake_retrieve_documentation,
+    )
+
+    result = tool_module.buscar_documentacao(
+        question="Como configurar CI?",
+        llm_client=FakeLLMClient(),
+        vector_store=FakeVectorStore(),
+        conversation_history="Histórico.",
+        top_k=2,
+    )
+
+    assert result is expected
+    assert received == {
+        "question": "Como configurar CI?",
+        "conversation_history": "Histórico.",
+        "top_k": 2,
+    }
