@@ -11,8 +11,8 @@ except ImportError:  # pragma: no cover - depende do ambiente local.
 
         return None
 
-from app.assistant import Assistant
-from app.llm_client import OpenAICompatibleLLMClient
+from app.assistant.core import Assistant
+from app.llm.client import OpenAICompatibleLLMClient
 from app.utils.files import resolve_project_path
 
 

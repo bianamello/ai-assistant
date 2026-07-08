@@ -44,10 +44,26 @@ def abrir_solicitacao_suporte_mock(
 
 def _load_tickets(tickets_path: Path) -> List[MockTicket]:
     data = read_json_file(tickets_path, default=[])
+    if not isinstance(data, list):
+        return []
+
     tickets = []
     for item in data:
-        tickets.append(MockTicket(**item))
+        if _is_valid_ticket_payload(item):
+            tickets.append(MockTicket(**item))
     return tickets
+
+
+def _is_valid_ticket_payload(item) -> bool:
+    required_fields = {
+        "id",
+        "requester",
+        "subject",
+        "description",
+        "status",
+        "created_at",
+    }
+    return isinstance(item, dict) and required_fields.issubset(item.keys())
 
 
 def _generate_next_ticket_id(existing_tickets: List[MockTicket]) -> str:

@@ -1,6 +1,6 @@
 """Testes para ingestão de documentos."""
 
-from app.ingest import chunk_markdown_file, ingest_documents
+from app.rag.ingestion import chunk_markdown_file, ingest_documents
 
 
 class FakeLLMClient:

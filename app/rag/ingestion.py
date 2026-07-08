@@ -13,9 +13,9 @@ except ImportError:  # pragma: no cover - depende do ambiente local.
     def load_dotenv(*args, **kwargs) -> None:
         return None
 
-from app.llm_client import LLMError, OpenAICompatibleLLMClient
+from app.llm.client import LLMError, OpenAICompatibleLLMClient
+from app.rag.vector_store import ChromaVectorStore
 from app.utils.files import resolve_project_path
-from app.vector_store import ChromaVectorStore
 
 
 @dataclass
